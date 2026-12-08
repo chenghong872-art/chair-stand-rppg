@@ -187,7 +187,6 @@
       transform: scaleX(-1);
     }
 
-    /* 頂部狀態燈號條 */
     .top-hud {
       position: absolute;
       top: 10px; left: 10px; right: 10px;
@@ -225,7 +224,6 @@
       box-shadow: 0 0 10px var(--red), 0 0 18px var(--red);
     }
 
-    /* 全身框與臉部框 */
     .body-guide-box {
       position: absolute;
       top: 6%; left: 14%; right: 14%; bottom: 8%;
@@ -253,7 +251,6 @@
       box-shadow: 0 0 20px var(--red-glow), inset 0 0 15px rgba(239, 68, 68, 0.22);
     }
 
-    /* 中央大字倒數覆蓋層 */
     .countdown-overlay {
       position: absolute;
       inset: 0;
@@ -294,7 +291,6 @@
       z-index: 6;
     }
 
-    /* 數據儀表板 */
     .metrics-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -361,7 +357,6 @@
       cursor: pointer;
     }
 
-    /* 最終結果報告卡 */
     .result-screen {
       display: flex;
       flex-direction: column;
@@ -442,21 +437,17 @@
           <div class="badge" id="auxBadge" style="background:rgba(9,13,22,0.84);">膝角: --°</div>
         </div>
 
-        <!-- 全身定位框 (椅子坐站階段顯示) -->
         <div class="body-guide-box" id="bodyGuideBox"></div>
-        <!-- 臉部定位框 (面部心率階段顯示) -->
         <div class="face-guide-oval hidden" id="faceGuideOval"></div>
 
-        <!-- 中央大字倒數覆蓋層 -->
         <div class="countdown-overlay hidden" id="countdownOverlay">
           <div class="countdown-num" id="countdownNum">3</div>
           <div class="countdown-msg" id="countdownMsg">保持坐姿預備</div>
         </div>
 
-        <div class="status-banner" id="statusText">請退後至手機前，讓全身完整進入綠色虛線框內</div>
+        <div class="status-banner" id="statusText">正在初始化鏡頭與 AI 模型...</div>
       </div>
 
-      <!-- 數據顯示列 -->
       <div class="metrics-grid">
         <div class="card">
           <div class="label">測驗時間</div>
@@ -475,7 +466,6 @@
         </div>
       </div>
 
-      <!-- 脈搏波卡片 (心率階段顯示) -->
       <div class="card hidden" id="waveCard">
         <div style="display:flex; justify-content:space-between; font-size:0.74rem; color:var(--muted); margin-bottom:4px;">
           <span>運動後即時脈搏波 (Multi-ROI POS)</span>
@@ -570,26 +560,28 @@
     const downloadCsvBtn = document.getElementById("downloadCsvBtn");
     const backHomeBtn = document.getElementById("backHomeBtn");
 
-    // ==================== 狀態與模型單例 ====================
+    // ==================== 單例模型與狀態變數 ====================
+    let visionResolverPromise = null;
     let poseLandmarker = null;
+    let poseLoadPromise = null;
     let faceLandmarker = null;
+    let faceLoadPromise = null;
+
     let stream = null;
     let rafId = null;
     let audioCtx = null;
     let metronomeInterval = null;
     let stageTimerInterval = null;
 
-    let selectedTestDuration = 30; // 30 或 120 秒
-    // 階段狀態: 'POSE_SETUP' | 'POSE_COUNTDOWN' | 'EXERCISE' | 'TRANSITION' | 'HR_MEASURE' | 'DONE'
+    let selectedTestDuration = 30;
     let currentPhase = "IDLE";
     let readyHoldFrames = 0;
     let repCount = 0;
-    let squatState = "SITTING"; // 'SITTING' | 'STANDING'
+    let squatState = "SITTING";
     let remainingSec = 30;
 
-    // rPPG 心率計算變數 (針對運動後高心率 50~185 BPM 優化)
     const TARGET_FS = 30;
-    const WINDOW_SEC = 10; // 運動後心率變化快，採用 10 秒滑動視窗兼顧靈敏與頻譜解析度
+    const WINDOW_SEC = 10;
     const HR_MEASURE_DURATION = 60;
     let rawRppgBuffer = [];
     let bpmSamples = [];
@@ -597,14 +589,114 @@
     let lastComputeTime = 0;
     let lastFrameTs = 0;
 
-    // 多區域 ROI (額頭、左頰、右頰各自獨立萃取並依 SNR 加權融合)
     const ROI_GROUPS = [
       [10, 338, 297, 332, 284, 251, 301, 298, 333, 299, 337, 151, 108, 69, 104, 68, 71, 21, 54, 103, 67, 109],
       [118, 119, 120, 47, 126, 209, 49, 129, 203, 205, 50, 101],
       [347, 348, 349, 277, 355, 429, 279, 358, 423, 425, 280, 330]
     ];
 
-    // ==================== 1. 歡迎頁面事件 ====================
+    // 帶逾時機制的 Promise 包裝器
+    function withTimeout(promise, ms, label) {
+      let timer;
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} 載入逾時（超過 ${ms / 1000} 秒），請檢查網路連線`)), ms);
+      });
+      return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+    }
+
+    function getVisionResolver() {
+      if (!visionResolverPromise) {
+        visionResolverPromise = withTimeout(
+          FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"),
+          18000,
+          "WASM 視覺引擎"
+        ).catch(err => {
+          visionResolverPromise = null;
+          throw err;
+        });
+      }
+      return visionResolverPromise;
+    }
+
+    // 1. 按需載入動作追蹤模型 (具備 GPU -> CPU 自動降級保護)
+    async function getPoseLandmarker() {
+      if (poseLandmarker) return poseLandmarker;
+      if (poseLoadPromise) return poseLoadPromise;
+
+      poseLoadPromise = (async () => {
+        const vision = await getVisionResolver();
+        const modelUrl = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+        try {
+          poseLandmarker = await withTimeout(
+            PoseLandmarker.createFromOptions(vision, {
+              baseOptions: { modelAssetPath: modelUrl, delegate: "GPU" },
+              runningMode: "VIDEO",
+              numPoses: 1
+            }),
+            15000,
+            "全身動作模型"
+          );
+        } catch (gpuErr) {
+          console.warn("Pose GPU 載入失敗，自動切換為 CPU 模式:", gpuErr);
+          poseLandmarker = await withTimeout(
+            PoseLandmarker.createFromOptions(vision, {
+              baseOptions: { modelAssetPath: modelUrl, delegate: "CPU" },
+              runningMode: "VIDEO",
+              numPoses: 1
+            }),
+            15000,
+            "全身動作模型(CPU)"
+          );
+        }
+        return poseLandmarker;
+      })().catch(err => {
+        poseLoadPromise = null;
+        throw err;
+      });
+
+      return poseLoadPromise;
+    }
+
+    // 2. 背景延遲載入臉部心率模型 (不阻塞一開始進入畫面的速度)
+    async function getFaceLandmarker() {
+      if (faceLandmarker) return faceLandmarker;
+      if (faceLoadPromise) return faceLoadPromise;
+
+      faceLoadPromise = (async () => {
+        const vision = await getVisionResolver();
+        const modelUrl = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+        try {
+          faceLandmarker = await withTimeout(
+            FaceLandmarker.createFromOptions(vision, {
+              baseOptions: { modelAssetPath: modelUrl, delegate: "GPU" },
+              runningMode: "VIDEO",
+              numFaces: 1
+            }),
+            18000,
+            "臉部心率模型"
+          );
+        } catch (gpuErr) {
+          console.warn("Face GPU 載入失敗，自動切換為 CPU 模式:", gpuErr);
+          faceLandmarker = await withTimeout(
+            FaceLandmarker.createFromOptions(vision, {
+              baseOptions: { modelAssetPath: modelUrl, delegate: "CPU" },
+              runningMode: "VIDEO",
+              numFaces: 1
+            }),
+            18000,
+            "臉部心率模型(CPU)"
+          );
+        }
+        return faceLandmarker;
+      })().catch(err => {
+        faceLoadPromise = null;
+        throw err;
+      });
+
+      return faceLoadPromise;
+    }
+
+    // ==================== 歡迎頁面事件 ====================
     dur30Btn.addEventListener("click", () => {
       selectedTestDuration = 30;
       dur30Btn.classList.add("selected");
@@ -617,7 +709,6 @@
     });
 
     enterTestBtn.addEventListener("click", async () => {
-      // 初始化 Web Audio API (需在使用者點擊事件中解鎖 iOS Safari 音效)
       if (!audioCtx) {
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       }
@@ -629,7 +720,6 @@
       await startSession();
     });
 
-    // ==================== Web Audio 節拍器與提示音 ====================
     function playBeep(freq = 880, duration = 0.08, type = "sine") {
       if (!audioCtx) return;
       const osc = audioCtx.createOscillator();
@@ -646,7 +736,7 @@
 
     function startMetronome1Hz() {
       stopMetronome();
-      playBeep(880, 0.07); // 立即響第一聲
+      playBeep(880, 0.07);
       metronomeInterval = setInterval(() => {
         playBeep(880, 0.07);
       }, 1000);
@@ -659,35 +749,7 @@
       }
     }
 
-    // ==================== 載入 MediaPipe Pose 與 Face 模型 ====================
-    async function ensureModelsLoaded() {
-      statusText.textContent = "載入 AI 動作與心率辨識模型中（首次約需 3–5 秒）...";
-      const vision = await FilesetResolver.forVisionTasks(
-        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
-      );
-      if (!poseLandmarker) {
-        poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
-          baseOptions: {
-            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
-            delegate: "GPU"
-          },
-          runningMode: "VIDEO",
-          numPoses: 1
-        });
-      }
-      if (!faceLandmarker) {
-        faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
-          baseOptions: {
-            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
-            delegate: "GPU"
-          },
-          runningMode: "VIDEO",
-          numFaces: 1
-        });
-      }
-    }
-
-    // ==================== 啟動流程 ====================
+    // ==================== 啟動流程 (先開鏡頭 + 只載入 Pose 模型) ====================
     async function startSession() {
       clearAllTimers();
       repCount = 0;
@@ -709,7 +771,7 @@
       countdownOverlay.classList.add("hidden");
 
       try {
-        await ensureModelsLoaded();
+        statusText.textContent = "1/2 正在開啟前鏡頭...";
         if (!stream) {
           stream = await navigator.mediaDevices.getUserMedia({
             video: {
@@ -723,12 +785,21 @@
           video.srcObject = stream;
           await video.play();
         }
+
+        statusText.textContent = "2/2 正在下載全身動作辨識模型（請稍候）...";
+        await getPoseLandmarker();
+
+        // 啟動後在背景靜默預載臉部模型，不影響目前操作流暢度
+        setTimeout(() => {
+          getFaceLandmarker().catch(e => console.warn("背景預載臉部模型稍後重試:", e));
+        }, 1500);
+
         enterPoseSetupPhase();
         lastFrameTs = performance.now();
         mainLoop();
       } catch (err) {
         console.error(err);
-        statusText.textContent = "無法開啟相機，請確認在 HTTPS 網址開啟並允許相機權限";
+        statusText.textContent = `啟動失敗：${err.message || "請確認網路連線與相機權限"}，可點擊下方「重新開始」重試`;
       }
     }
 
@@ -740,7 +811,6 @@
       statusText.textContent = "請退後讓頭頂到腳踝完整進入框內，並保持坐姿預備";
     }
 
-    // ==================== 關節角度與全身入鏡判斷 ====================
     function calcAngle(a, b, c) {
       const ab = { x: a.x - b.x, y: a.y - b.y };
       const cb = { x: c.x - b.x, y: c.y - b.y };
@@ -751,7 +821,6 @@
     }
 
     function evaluateFullBodySitting(landmarks) {
-      // 關鍵點索引：鼻子(0), 左肩(11), 右肩(12), 左髖(23), 右髖(24), 左膝(25), 右膝(26), 左踝(27), 右踝(28)
       const checkIndices = [0, 11, 12, 23, 24, 25, 26, 27, 28];
       for (const idx of checkIndices) {
         const pt = landmarks[idx];
@@ -763,7 +832,6 @@
         }
       }
 
-      // 選取可見度較高的一側計算膝關節角度
       const leftVis = (landmarks[23].visibility || 1) + (landmarks[25].visibility || 1) + (landmarks[27].visibility || 1);
       const rightVis = (landmarks[24].visibility || 1) + (landmarks[26].visibility || 1) + (landmarks[28].visibility || 1);
       const kneeAngle = leftVis >= rightVis
@@ -772,14 +840,12 @@
 
       auxBadge.textContent = `膝角: ${Math.round(kneeAngle)}°`;
 
-      // 坐姿預備：膝關節彎曲 (約 65° ~ 130°)
       if (kneeAngle > 135) {
         return { ok: false, kneeAngle, msg: "請先穩固坐在椅子上，雙手抱胸預備" };
       }
       return { ok: true, kneeAngle, msg: "全身已入鏡且坐姿穩固！綠燈就緒" };
     }
 
-    // 繪製簡潔全身骨架線條
     function drawPoseSkeleton(landmarks, w, h, isGreen) {
       const pairs = [[11,12],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
       oCtx.strokeStyle = isGreen ? "#22c55e" : "rgba(255,255,255,0.75)";
@@ -805,7 +871,6 @@
       }
     }
 
-    // ==================== 階段切換控制 ====================
     function startPreTestCountdown() {
       currentPhase = "POSE_COUNTDOWN";
       countdownOverlay.classList.remove("hidden");
@@ -864,18 +929,32 @@
       faceGuideOval.classList.remove("hidden");
       setLamp("off", "請對準臉部框");
 
+      // 確保臉部心率模型已就緒
+      getFaceLandmarker().catch(e => console.error(e));
+
       countdownOverlay.classList.remove("hidden");
       let count = 5;
       countdownNum.textContent = count;
       countdownMsg.textContent = "時間到！請坐下將臉部對準螢幕橢圓框";
 
-      stageTimerInterval = setInterval(() => {
+      stageTimerInterval = setInterval(async () => {
         count--;
         if (count > 0) {
           countdownNum.textContent = count;
           playBeep(740, 0.08);
         } else {
           clearInterval(stageTimerInterval);
+          if (!faceLandmarker) {
+            countdownNum.textContent = "...";
+            countdownMsg.textContent = "正在完成心率模型載入，請稍候";
+            try {
+              await getFaceLandmarker();
+            } catch (err) {
+              countdownOverlay.classList.add("hidden");
+              statusText.textContent = `心率模型載入失敗：${err.message}`;
+              return;
+            }
+          }
           countdownOverlay.classList.add("hidden");
           startHeartRatePhase();
         }
@@ -895,7 +974,6 @@
       statusText.textContent = "請保持坐姿靜止、自然呼吸，勿說話或晃動頭部";
     }
 
-    // ==================== 運動後高精準度 rPPG 演算管線 ====================
     function evaluateFaceAlignment(landmarks) {
       const leftEye = landmarks[33];
       const rightEye = landmarks[263];
@@ -915,7 +993,6 @@
       return { locked: true, msg: `臉部鎖定（${distCm} cm），請保持靜止測量心率` };
     }
 
-    // 分別萃取額頭、左頰、右頰三個 ROI 的獨立 RGB
     function extractMultiRoiRGB(landmarks, width, height) {
       const imgData = pCtx.getImageData(0, 0, width, height).data;
       const rois = [];
@@ -1001,7 +1078,7 @@
 
     function computePOS(samples, fs) {
       const N = samples.length;
-      const winLen = Math.round(fs * 1.4); // 運動後心率較高，縮短標準化視窗至 1.4s 提升瞬時追隨力
+      const winLen = Math.round(fs * 1.4);
       const H = new Float64Array(N);
 
       for (let i = 0; i < N; i++) {
@@ -1043,7 +1120,6 @@
     function bandpassFilter(sig, fs) {
       const N = sig.length;
       const out = new Float64Array(N);
-      // 高通去除 < 0.83 Hz (50 BPM 以下) 基線漂移與喘氣呼吸波
       const hpWin = Math.round(fs * 0.65);
       const hp = new Float64Array(N);
       for (let i = 0; i < N; i++) {
@@ -1053,7 +1129,6 @@
         }
         hp[i] = sig[i] - sum / cnt;
       }
-      // 低通抑制 > 3.1 Hz (186 BPM 以上) 高頻雜訊
       const lpWin = Math.max(1, Math.round(fs * 0.07));
       for (let i = 0; i < N; i++) {
         let sum = 0, cnt = 0;
@@ -1065,7 +1140,6 @@
       return out;
     }
 
-    // 寬頻譜分析 (0.83 Hz ~ 3.1 Hz -> 50 ~ 186 BPM) + 拋物線峰值插值
     function analyzeSpectrum(sig, fs) {
       const N = sig.length;
       const nfft = 1024;
@@ -1096,7 +1170,6 @@
         }
       }
 
-      // 三點拋物線次像素精修頻率
       let refinedBin = peakBin;
       if (peakBin > minBin && peakBin < maxBin) {
         const pL = Math.log(powers[peakBin - 1] + 1e-12);
@@ -1113,7 +1186,6 @@
       return { bpm, snr };
     }
 
-    // 多區域 SNR 加權融合計算最終 BPM
     function computeFusedHeartRate(buffer, fs) {
       let weightedBpmSum = 0;
       let weightTotal = 0;
@@ -1132,7 +1204,7 @@
           bestWave = filtered;
         }
         if (snr > 0.07 && bpm >= 50 && bpm <= 185) {
-          const w = snr * snr; // 信噪比平方加權，抑制反光區域干擾
+          const w = snr * snr;
           weightedBpmSum += bpm * w;
           weightTotal += w;
         }
@@ -1163,7 +1235,6 @@
       wCtx.stroke();
     }
 
-    // ==================== 主影像處理迴圈 ====================
     function mainLoop() {
       if (currentPhase === "IDLE" || currentPhase === "DONE") return;
 
@@ -1185,8 +1256,7 @@
         const dtSec = lastFrameTs > 0 ? (now - lastFrameTs) / 1000 : 0;
         lastFrameTs = now;
 
-        // --- A. 椅子坐站相關階段 (Pose) ---
-        if (currentPhase === "POSE_SETUP" || currentPhase === "POSE_COUNTDOWN" || currentPhase === "EXERCISE") {
+        if ((currentPhase === "POSE_SETUP" || currentPhase === "POSE_COUNTDOWN" || currentPhase === "EXERCISE") && poseLandmarker) {
           const poseRes = poseLandmarker.detectForVideo(video, now);
           if (poseRes.landmarks && poseRes.landmarks.length > 0) {
             const lm = poseRes.landmarks[0];
@@ -1200,7 +1270,6 @@
                 bodyGuideBox.classList.add("green");
                 statusText.textContent = evalRes.msg;
                 readyHoldFrames++;
-                // 穩定維持綠燈約 0.8 秒後自動開始 3 秒倒數
                 if (readyHoldFrames >= 20) {
                   startPreTestCountdown();
                 }
@@ -1212,8 +1281,6 @@
                 statusText.textContent = evalRes.msg;
               }
             } else if (currentPhase === "EXERCISE" && evalRes.kneeAngle !== null) {
-              // 起立-坐下狀態機計數
-              // 坐姿膝角 < 115°，完全站直膝角 > 155°
               if (squatState === "SITTING" && evalRes.kneeAngle > 155) {
                 squatState = "STANDING";
                 postureStateText.textContent = "狀態: 已站直（請坐回）";
@@ -1222,7 +1289,7 @@
                 repCount++;
                 repCountDisplay.textContent = repCount;
                 postureStateText.textContent = `狀態: 完成第 ${repCount} 次`;
-                playBeep(1200, 0.06); // 完成一下給予清脆高音回饋
+                playBeep(1200, 0.06);
               }
             }
           } else if (currentPhase === "POSE_SETUP") {
@@ -1234,8 +1301,7 @@
           }
         }
 
-        // --- B. 面部心率測量階段 (Face rPPG) ---
-        if (currentPhase === "HR_MEASURE") {
+        if (currentPhase === "HR_MEASURE" && faceLandmarker) {
           const faceRes = faceLandmarker.detectForVideo(video, now);
           if (faceRes.faceLandmarks && faceRes.faceLandmarks.length > 0) {
             const flm = faceRes.faceLandmarks[0];
@@ -1266,7 +1332,6 @@
                   if (wave) drawWaveform(wave);
 
                   if (bpm !== null) {
-                    // 異常值過濾：若與前一次有效中位數相差超過 22 BPM 則先阻尼平滑，避免運動喘氣瞬間雜訊
                     let filteredBpm = bpm;
                     if (bpmSamples.length >= 3) {
                       const recentSlice = bpmSamples.slice(-5).map(s => s.bpm).sort((a, b) => a - b);
@@ -1282,7 +1347,6 @@
                       snr: snr.toFixed(3)
                     });
 
-                    // 取最近 5 筆中位數顯示於螢幕
                     const dispSlice = bpmSamples.slice(-5).map(s => s.bpm).sort((a, b) => a - b);
                     const showBpm = dispSlice[Math.floor(dispSlice.length / 2)];
                     bpmDisplay.textContent = showBpm;
@@ -1313,7 +1377,6 @@
       rafId = requestAnimationFrame(mainLoop);
     }
 
-    // ==================== 完成測驗與匯出報告 ====================
     function finishAllAndShowReport() {
       currentPhase = "DONE";
       clearAllTimers();
@@ -1327,7 +1390,6 @@
       document.getElementById("resReps").textContent = `${repCount} 次`;
 
       if (bpmSamples.length > 0) {
-        // 取中後段穩定樣本計算平均心率，避免前幾秒校準期拉低運動後真實心率
         const stableSamples = bpmSamples.length > 6 ? bpmSamples.slice(3) : bpmSamples;
         const avgBpm = Math.round(stableSamples.reduce((a, b) => a + b.bpm, 0) / stableSamples.length);
         const peakBpm = Math.max(...bpmSamples.map(s => s.bpm));
@@ -1364,7 +1426,6 @@
       URL.revokeObjectURL(url);
     });
 
-    // ==================== 輔助函式與按鈕控制 ====================
     function setLamp(color, label) {
       lampDot.classList.remove("green", "red");
       if (color === "green") lampDot.classList.add("green");
