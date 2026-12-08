@@ -1,0 +1,1419 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>運動小教室｜椅子坐站與運動後心率測驗</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --card: #131b2e;
+      --border: #243049;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --green-glow: rgba(34, 197, 94, 0.55);
+      --red: #ef4444;
+      --red-glow: rgba(239, 68, 68, 0.55);
+      --warn: #eab308;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 14px;
+    }
+    .container {
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* 1. 歡迎動畫頁 */
+    .welcome-screen {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      min-height: 88vh;
+      gap: 20px;
+      padding: 16px;
+    }
+    .welcome-title {
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: 1px;
+      background: linear-gradient(135deg, #38bdf8, #34d399);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      opacity: 0;
+      transform: translateY(18px) scale(0.95);
+      animation: heroFadeUp 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .welcome-sub {
+      font-size: 0.92rem;
+      color: var(--muted);
+      opacity: 0;
+      animation: heroFadeUp 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.25s forwards;
+    }
+    .intro-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      text-align: left;
+      width: 100%;
+      line-height: 1.65;
+      font-size: 0.9rem;
+      color: #e2e8f0;
+      opacity: 0;
+      animation: heroFadeUp 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.45s forwards;
+    }
+    .intro-card h3 {
+      font-size: 0.98rem;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+    .intro-steps {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .intro-steps li {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+    }
+    .step-num {
+      background: rgba(56, 189, 248, 0.18);
+      color: var(--accent);
+      font-weight: 700;
+      font-size: 0.78rem;
+      padding: 2px 7px;
+      border-radius: 6px;
+      margin-top: 2px;
+    }
+    .duration-selector {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      width: 100%;
+      opacity: 0;
+      animation: heroFadeUp 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.65s forwards;
+    }
+    .dur-btn {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      color: var(--muted);
+      padding: 12px;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .dur-btn.selected {
+      border-color: var(--accent);
+      color: var(--text);
+      background: rgba(56, 189, 248, 0.12);
+    }
+    .start-main-btn {
+      width: 100%;
+      padding: 15px;
+      border: none;
+      border-radius: 14px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      background: var(--accent);
+      color: #090d16;
+      cursor: pointer;
+      opacity: 0;
+      animation: heroFadeUp 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.8s forwards;
+    }
+    @keyframes heroFadeUp {
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* 測驗與心率主畫面 */
+    .hidden { display: none !important; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    h2.stage-title { font-size: 1.05rem; font-weight: 700; }
+    .badge {
+      font-size: 0.72rem;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: var(--card);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .video-wrapper {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 3 / 4;
+      background: #000;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 2.5px solid var(--border);
+      transition: border-color 0.25s, box-shadow 0.25s;
+    }
+    .video-wrapper.green-lock {
+      border-color: var(--green);
+      box-shadow: 0 0 22px var(--green-glow);
+    }
+    .video-wrapper.red-lock {
+      border-color: var(--red);
+      box-shadow: 0 0 22px var(--red-glow);
+    }
+    video, canvas#overlay {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+
+    /* 頂部狀態燈號條 */
+    .top-hud {
+      position: absolute;
+      top: 10px; left: 10px; right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 5;
+      pointer-events: none;
+    }
+    .lamp-pill {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: rgba(9, 13, 22, 0.84);
+      backdrop-filter: blur(8px);
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.12);
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    .lamp-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #475569;
+      transition: all 0.2s;
+    }
+    .lamp-dot.green {
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green), 0 0 18px var(--green);
+    }
+    .lamp-dot.red {
+      background: var(--red);
+      box-shadow: 0 0 10px var(--red), 0 0 18px var(--red);
+    }
+
+    /* 全身框與臉部框 */
+    .body-guide-box {
+      position: absolute;
+      top: 6%; left: 14%; right: 14%; bottom: 8%;
+      border: 2px dashed rgba(255, 255, 255, 0.45);
+      border-radius: 16px;
+      pointer-events: none;
+      transition: all 0.25s;
+    }
+    .body-guide-box.green {
+      border: 3px solid var(--green);
+      box-shadow: inset 0 0 18px rgba(34, 197, 94, 0.2);
+    }
+    .face-guide-oval {
+      position: absolute;
+      top: 48%; left: 50%;
+      width: 56%; height: 62%;
+      transform: translate(-50%, -50%);
+      border: 2.5px dashed rgba(255, 255, 255, 0.45);
+      border-radius: 50%;
+      pointer-events: none;
+      transition: all 0.25s;
+    }
+    .face-guide-oval.red {
+      border: 3.5px solid var(--red);
+      box-shadow: 0 0 20px var(--red-glow), inset 0 0 15px rgba(239, 68, 68, 0.22);
+    }
+
+    /* 中央大字倒數覆蓋層 */
+    .countdown-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(9, 13, 22, 0.65);
+      backdrop-filter: blur(4px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      z-index: 8;
+      text-align: center;
+      padding: 20px;
+    }
+    .countdown-num {
+      font-size: 4.5rem;
+      font-weight: 800;
+      color: var(--accent);
+      line-height: 1;
+    }
+    .countdown-msg {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-top: 10px;
+      color: #f8fafc;
+    }
+
+    .status-banner {
+      position: absolute;
+      bottom: 10px; left: 10px; right: 10px;
+      background: rgba(9, 13, 22, 0.86);
+      backdrop-filter: blur(8px);
+      padding: 9px 12px;
+      border-radius: 12px;
+      font-size: 0.84rem;
+      font-weight: 500;
+      text-align: center;
+      border: 1px solid rgba(255,255,255,0.08);
+      z-index: 6;
+    }
+
+    /* 數據儀表板 */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .card {
+      background: var(--card);
+      border-radius: 14px;
+      padding: 12px;
+      border: 1px solid var(--border);
+    }
+    .label { font-size: 0.72rem; color: var(--muted); margin-bottom: 4px; }
+    .big-val {
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: var(--accent);
+      line-height: 1.1;
+    }
+    .unit { font-size: 0.72rem; color: var(--muted); }
+    .progress-bar {
+      width: 100%;
+      height: 5px;
+      background: #090d16;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.2s;
+    }
+
+    canvas#waveCanvas {
+      width: 100%;
+      height: 70px;
+      display: block;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .btn-secondary {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 13px;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-danger {
+      background: var(--red);
+      color: #fff;
+      border: none;
+      padding: 13px;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* 最終結果報告卡 */
+    .result-screen {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding-top: 10px;
+    }
+    .result-hero {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .result-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .result-box {
+      background: #090d16;
+      padding: 12px;
+      border-radius: 12px;
+    }
+    .result-box.full {
+      grid-column: span 2;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- ==================== 1. 歡迎動畫與說明頁 ==================== -->
+    <section id="welcomeScreen" class="welcome-screen">
+      <div>
+        <div class="welcome-title">歡迎來到運動小教室</div>
+        <div class="welcome-sub" style="margin-top:6px;">下肢肌耐力與運動後心率恢復評估</div>
+      </div>
+
+      <div class="intro-card">
+        <h3>測驗內容說明</h3>
+        <ul class="intro-steps">
+          <li><span class="step-num">1</span><span>找到一張<strong>穩固且無輪子</strong>的椅子靠牆放置，雙手交叉抱胸、雙腳與肩同寬坐好。</span></li>
+          <li><span class="step-num">2</span><span>將手機立於前方，讓<strong>全身完整進入自拍鏡頭畫面</strong>，確認坐姿穩固且亮起<strong>綠燈</strong>後自動倒數 3 秒開始。</span></li>
+          <li><span class="step-num">3</span><span>跟隨每秒 1 聲節拍器，在選定時間內反覆執行「<strong>完全站直 → 下蹲坐回椅子 → 再站起</strong>」最多次。</span></li>
+          <li><span class="step-num">4</span><span>測驗結束倒數 5 秒後，請坐下將臉部對準鏡頭，系統將自動進行 <strong>1 分鐘面部心率測量</strong>。</span></li>
+        </ul>
+      </div>
+
+      <div style="width:100%; text-align:left;">
+        <div class="label" style="margin-bottom:6px;">請選擇測驗時間：</div>
+        <div class="duration-selector">
+          <button class="dur-btn selected" id="dur30Btn">30 秒椅子坐站</button>
+          <button class="dur-btn" id="dur120Btn">2 分鐘椅子坐站</button>
+        </div>
+      </div>
+
+      <button class="start-main-btn" id="enterTestBtn">開始測驗</button>
+    </section>
+
+    <!-- ==================== 2. 即時測驗與心率主畫面 ==================== -->
+    <section id="activeScreen" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
+      <header>
+        <h2 class="stage-title" id="stageTitle">階段一：全身坐姿定位</h2>
+        <span class="badge" id="topRightBadge">準備中</span>
+      </header>
+
+      <div class="video-wrapper" id="videoWrapper">
+        <video id="video" playsinline muted></video>
+        <canvas id="overlay"></canvas>
+
+        <div class="top-hud">
+          <div class="lamp-pill">
+            <span class="lamp-dot" id="lampDot"></span>
+            <span id="lampText">等待全身入鏡</span>
+          </div>
+          <div class="badge" id="auxBadge" style="background:rgba(9,13,22,0.84);">膝角: --°</div>
+        </div>
+
+        <!-- 全身定位框 (椅子坐站階段顯示) -->
+        <div class="body-guide-box" id="bodyGuideBox"></div>
+        <!-- 臉部定位框 (面部心率階段顯示) -->
+        <div class="face-guide-oval hidden" id="faceGuideOval"></div>
+
+        <!-- 中央大字倒數覆蓋層 -->
+        <div class="countdown-overlay hidden" id="countdownOverlay">
+          <div class="countdown-num" id="countdownNum">3</div>
+          <div class="countdown-msg" id="countdownMsg">保持坐姿預備</div>
+        </div>
+
+        <div class="status-banner" id="statusText">請退後至手機前，讓全身完整進入綠色虛線框內</div>
+      </div>
+
+      <!-- 數據顯示列 -->
+      <div class="metrics-grid">
+        <div class="card">
+          <div class="label">測驗時間</div>
+          <div><span class="big-val" id="testTimeDisplay">00:30</span></div>
+          <div class="progress-bar"><div class="progress-fill" id="stageProgress"></div></div>
+        </div>
+        <div class="card">
+          <div class="label">起立坐下次數</div>
+          <div><span class="big-val" id="repCountDisplay" style="color:var(--green);">0</span> <span class="unit">次</span></div>
+          <div class="label" style="margin-top:4px;" id="postureStateText">狀態: 等待坐穩</div>
+        </div>
+        <div class="card">
+          <div class="label">結束後心率</div>
+          <div><span class="big-val" id="bpmDisplay" style="color:#f43f5e;">--</span> <span class="unit">BPM</span></div>
+          <div class="label" style="margin-top:4px;" id="hrStatusText">測驗後測量</div>
+        </div>
+      </div>
+
+      <!-- 脈搏波卡片 (心率階段顯示) -->
+      <div class="card hidden" id="waveCard">
+        <div style="display:flex; justify-content:space-between; font-size:0.74rem; color:var(--muted); margin-bottom:4px;">
+          <span>運動後即時脈搏波 (Multi-ROI POS)</span>
+          <span id="hrTimerBadge">剩餘 60 秒</span>
+        </div>
+        <canvas id="waveCanvas" width="440" height="70"></canvas>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn-secondary" id="resetBtn">重新開始</button>
+        <button class="btn-danger" id="abortBtn">結束返回</button>
+      </div>
+    </section>
+
+    <!-- ==================== 3. 測驗完成總結報告頁 ==================== -->
+    <section id="resultScreen" class="result-screen hidden">
+      <div class="result-hero">
+        <h2 style="font-size:1.25rem; color:var(--accent);">測驗完成報告</h2>
+        <div class="result-grid">
+          <div class="result-box">
+            <div class="label">測驗時間</div>
+            <div style="font-size:1.35rem; font-weight:700;" id="resDuration">30 秒</div>
+          </div>
+          <div class="result-box">
+            <div class="label">起立坐下次數</div>
+            <div style="font-size:1.35rem; font-weight:700; color:var(--green);" id="resReps">0 次</div>
+          </div>
+          <div class="result-box full">
+            <div class="label">結束後測量心率（1 分鐘穩定平均 / 峰值）</div>
+            <div style="display:flex; align-items:baseline; gap:12px; margin-top:4px;">
+              <span style="font-size:2rem; font-weight:800; color:#f43f5e;" id="resAvgBpm">-- BPM</span>
+              <span style="font-size:0.85rem; color:var(--muted);" id="resPeakBpm">峰值: -- BPM</span>
+            </div>
+            <div style="font-size:0.78rem; color:var(--muted); margin-top:6px;" id="resRecoveryNote"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn-secondary" id="downloadCsvBtn">匯出 CSV 紀錄</button>
+        <button class="start-main-btn" style="opacity:1; animation:none;" id="backHomeBtn">返回運動小教室</button>
+      </div>
+    </section>
+  </div>
+
+  <canvas id="procCanvas" style="display:none;"></canvas>
+
+  <script type="module">
+    import { PoseLandmarker, FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+    // ==================== DOM 元素 ====================
+    const welcomeScreen = document.getElementById("welcomeScreen");
+    const activeScreen = document.getElementById("activeScreen");
+    const resultScreen = document.getElementById("resultScreen");
+
+    const dur30Btn = document.getElementById("dur30Btn");
+    const dur120Btn = document.getElementById("dur120Btn");
+    const enterTestBtn = document.getElementById("enterTestBtn");
+
+    const video = document.getElementById("video");
+    const overlay = document.getElementById("overlay");
+    const oCtx = overlay.getContext("2d");
+    const procCanvas = document.getElementById("procCanvas");
+    const pCtx = procCanvas.getContext("2d", { willReadFrequently: true });
+    const waveCanvas = document.getElementById("waveCanvas");
+    const wCtx = waveCanvas.getContext("2d");
+
+    const stageTitle = document.getElementById("stageTitle");
+    const topRightBadge = document.getElementById("topRightBadge");
+    const videoWrapper = document.getElementById("videoWrapper");
+    const lampDot = document.getElementById("lampDot");
+    const lampText = document.getElementById("lampText");
+    const auxBadge = document.getElementById("auxBadge");
+    const bodyGuideBox = document.getElementById("bodyGuideBox");
+    const faceGuideOval = document.getElementById("faceGuideOval");
+    const countdownOverlay = document.getElementById("countdownOverlay");
+    const countdownNum = document.getElementById("countdownNum");
+    const countdownMsg = document.getElementById("countdownMsg");
+    const statusText = document.getElementById("statusText");
+
+    const testTimeDisplay = document.getElementById("testTimeDisplay");
+    const stageProgress = document.getElementById("stageProgress");
+    const repCountDisplay = document.getElementById("repCountDisplay");
+    const postureStateText = document.getElementById("postureStateText");
+    const bpmDisplay = document.getElementById("bpmDisplay");
+    const hrStatusText = document.getElementById("hrStatusText");
+    const waveCard = document.getElementById("waveCard");
+    const hrTimerBadge = document.getElementById("hrTimerBadge");
+
+    const resetBtn = document.getElementById("resetBtn");
+    const abortBtn = document.getElementById("abortBtn");
+    const downloadCsvBtn = document.getElementById("downloadCsvBtn");
+    const backHomeBtn = document.getElementById("backHomeBtn");
+
+    // ==================== 狀態與模型單例 ====================
+    let poseLandmarker = null;
+    let faceLandmarker = null;
+    let stream = null;
+    let rafId = null;
+    let audioCtx = null;
+    let metronomeInterval = null;
+    let stageTimerInterval = null;
+
+    let selectedTestDuration = 30; // 30 或 120 秒
+    // 階段狀態: 'POSE_SETUP' | 'POSE_COUNTDOWN' | 'EXERCISE' | 'TRANSITION' | 'HR_MEASURE' | 'DONE'
+    let currentPhase = "IDLE";
+    let readyHoldFrames = 0;
+    let repCount = 0;
+    let squatState = "SITTING"; // 'SITTING' | 'STANDING'
+    let remainingSec = 30;
+
+    // rPPG 心率計算變數 (針對運動後高心率 50~185 BPM 優化)
+    const TARGET_FS = 30;
+    const WINDOW_SEC = 10; // 運動後心率變化快，採用 10 秒滑動視窗兼顧靈敏與頻譜解析度
+    const HR_MEASURE_DURATION = 60;
+    let rawRppgBuffer = [];
+    let bpmSamples = [];
+    let validHrSeconds = 0;
+    let lastComputeTime = 0;
+    let lastFrameTs = 0;
+
+    // 多區域 ROI (額頭、左頰、右頰各自獨立萃取並依 SNR 加權融合)
+    const ROI_GROUPS = [
+      [10, 338, 297, 332, 284, 251, 301, 298, 333, 299, 337, 151, 108, 69, 104, 68, 71, 21, 54, 103, 67, 109],
+      [118, 119, 120, 47, 126, 209, 49, 129, 203, 205, 50, 101],
+      [347, 348, 349, 277, 355, 429, 279, 358, 423, 425, 280, 330]
+    ];
+
+    // ==================== 1. 歡迎頁面事件 ====================
+    dur30Btn.addEventListener("click", () => {
+      selectedTestDuration = 30;
+      dur30Btn.classList.add("selected");
+      dur120Btn.classList.remove("selected");
+    });
+    dur120Btn.addEventListener("click", () => {
+      selectedTestDuration = 120;
+      dur120Btn.classList.add("selected");
+      dur30Btn.classList.remove("selected");
+    });
+
+    enterTestBtn.addEventListener("click", async () => {
+      // 初始化 Web Audio API (需在使用者點擊事件中解鎖 iOS Safari 音效)
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === "suspended") await audioCtx.resume();
+
+      welcomeScreen.classList.add("hidden");
+      resultScreen.classList.add("hidden");
+      activeScreen.classList.remove("hidden");
+      await startSession();
+    });
+
+    // ==================== Web Audio 節拍器與提示音 ====================
+    function playBeep(freq = 880, duration = 0.08, type = "sine") {
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.35, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function startMetronome1Hz() {
+      stopMetronome();
+      playBeep(880, 0.07); // 立即響第一聲
+      metronomeInterval = setInterval(() => {
+        playBeep(880, 0.07);
+      }, 1000);
+    }
+
+    function stopMetronome() {
+      if (metronomeInterval) {
+        clearInterval(metronomeInterval);
+        metronomeInterval = null;
+      }
+    }
+
+    // ==================== 載入 MediaPipe Pose 與 Face 模型 ====================
+    async function ensureModelsLoaded() {
+      statusText.textContent = "載入 AI 動作與心率辨識模型中（首次約需 3–5 秒）...";
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+      );
+      if (!poseLandmarker) {
+        poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+            delegate: "GPU"
+          },
+          runningMode: "VIDEO",
+          numPoses: 1
+        });
+      }
+      if (!faceLandmarker) {
+        faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+            delegate: "GPU"
+          },
+          runningMode: "VIDEO",
+          numFaces: 1
+        });
+      }
+    }
+
+    // ==================== 啟動流程 ====================
+    async function startSession() {
+      clearAllTimers();
+      repCount = 0;
+      squatState = "SITTING";
+      readyHoldFrames = 0;
+      rawRppgBuffer = [];
+      bpmSamples = [];
+      validHrSeconds = 0;
+
+      repCountDisplay.textContent = "0";
+      bpmDisplay.textContent = "--";
+      hrStatusText.textContent = "測驗後測量";
+      testTimeDisplay.textContent = formatMMSS(selectedTestDuration);
+      stageProgress.style.width = "0%";
+      waveCard.classList.add("hidden");
+      bodyGuideBox.classList.remove("hidden", "green");
+      faceGuideOval.classList.add("hidden");
+      faceGuideOval.classList.remove("red");
+      countdownOverlay.classList.add("hidden");
+
+      try {
+        await ensureModelsLoaded();
+        if (!stream) {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: "user",
+              width: { ideal: 640 },
+              height: { ideal: 480 },
+              frameRate: { ideal: 30, max: 30 }
+            },
+            audio: false
+          });
+          video.srcObject = stream;
+          await video.play();
+        }
+        enterPoseSetupPhase();
+        lastFrameTs = performance.now();
+        mainLoop();
+      } catch (err) {
+        console.error(err);
+        statusText.textContent = "無法開啟相機，請確認在 HTTPS 網址開啟並允許相機權限";
+      }
+    }
+
+    function enterPoseSetupPhase() {
+      currentPhase = "POSE_SETUP";
+      stageTitle.textContent = "階段一：全身坐姿定位";
+      topRightBadge.textContent = `${selectedTestDuration}秒測驗`;
+      setLamp("off", "等待全身入鏡");
+      statusText.textContent = "請退後讓頭頂到腳踝完整進入框內，並保持坐姿預備";
+    }
+
+    // ==================== 關節角度與全身入鏡判斷 ====================
+    function calcAngle(a, b, c) {
+      const ab = { x: a.x - b.x, y: a.y - b.y };
+      const cb = { x: c.x - b.x, y: c.y - b.y };
+      const dot = ab.x * cb.x + ab.y * cb.y;
+      const mag = Math.hypot(ab.x, ab.y) * Math.hypot(cb.x, cb.y) + 1e-6;
+      const cos = Math.min(1, Math.max(-1, dot / mag));
+      return (Math.acos(cos) * 180) / Math.PI;
+    }
+
+    function evaluateFullBodySitting(landmarks) {
+      // 關鍵點索引：鼻子(0), 左肩(11), 右肩(12), 左髖(23), 右髖(24), 左膝(25), 右膝(26), 左踝(27), 右踝(28)
+      const checkIndices = [0, 11, 12, 23, 24, 25, 26, 27, 28];
+      for (const idx of checkIndices) {
+        const pt = landmarks[idx];
+        if (!pt || (pt.visibility !== undefined && pt.visibility < 0.5)) {
+          return { ok: false, kneeAngle: null, msg: "請退後一點，讓全身（從頭到腳踝）完整進入畫面" };
+        }
+        if (pt.x < 0.06 || pt.x > 0.94 || pt.y < 0.04 || pt.y > 0.96) {
+          return { ok: false, kneeAngle: null, msg: "身體太靠近邊緣，請調整位置讓全身落在框內" };
+        }
+      }
+
+      // 選取可見度較高的一側計算膝關節角度
+      const leftVis = (landmarks[23].visibility || 1) + (landmarks[25].visibility || 1) + (landmarks[27].visibility || 1);
+      const rightVis = (landmarks[24].visibility || 1) + (landmarks[26].visibility || 1) + (landmarks[28].visibility || 1);
+      const kneeAngle = leftVis >= rightVis
+        ? calcAngle(landmarks[23], landmarks[25], landmarks[27])
+        : calcAngle(landmarks[24], landmarks[26], landmarks[28]);
+
+      auxBadge.textContent = `膝角: ${Math.round(kneeAngle)}°`;
+
+      // 坐姿預備：膝關節彎曲 (約 65° ~ 130°)
+      if (kneeAngle > 135) {
+        return { ok: false, kneeAngle, msg: "請先穩固坐在椅子上，雙手抱胸預備" };
+      }
+      return { ok: true, kneeAngle, msg: "全身已入鏡且坐姿穩固！綠燈就緒" };
+    }
+
+    // 繪製簡潔全身骨架線條
+    function drawPoseSkeleton(landmarks, w, h, isGreen) {
+      const pairs = [[11,12],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
+      oCtx.strokeStyle = isGreen ? "#22c55e" : "rgba(255,255,255,0.75)";
+      oCtx.lineWidth = 3;
+      for (const [i, j] of pairs) {
+        const p1 = landmarks[i], p2 = landmarks[j];
+        if (p1 && p2) {
+          oCtx.beginPath();
+          oCtx.moveTo(p1.x * w, p1.y * h);
+          oCtx.lineTo(p2.x * w, p2.y * h);
+          oCtx.stroke();
+        }
+      }
+      const joints = [11,12,23,24,25,26,27,28];
+      oCtx.fillStyle = isGreen ? "#86efac" : "#38bdf8";
+      for (const idx of joints) {
+        const p = landmarks[idx];
+        if (p) {
+          oCtx.beginPath();
+          oCtx.arc(p.x * w, p.y * h, 4.5, 0, Math.PI * 2);
+          oCtx.fill();
+        }
+      }
+    }
+
+    // ==================== 階段切換控制 ====================
+    function startPreTestCountdown() {
+      currentPhase = "POSE_COUNTDOWN";
+      countdownOverlay.classList.remove("hidden");
+      let count = 3;
+      countdownNum.textContent = count;
+      countdownMsg.textContent = "姿勢穩固・即將開始測驗";
+      playBeep(660, 0.1);
+
+      stageTimerInterval = setInterval(() => {
+        count--;
+        if (count > 0) {
+          countdownNum.textContent = count;
+          playBeep(660, 0.1);
+        } else {
+          clearInterval(stageTimerInterval);
+          countdownOverlay.classList.add("hidden");
+          playBeep(1100, 0.18);
+          startExercisePhase();
+        }
+      }, 1000);
+    }
+
+    function startExercisePhase() {
+      currentPhase = "EXERCISE";
+      stageTitle.textContent = "階段二：椅子坐站測驗進行中";
+      repCount = 0;
+      squatState = "SITTING";
+      repCountDisplay.textContent = "0";
+      remainingSec = selectedTestDuration;
+      testTimeDisplay.textContent = formatMMSS(remainingSec);
+      statusText.textContent = "跟隨節拍器：完全站直後再坐回椅子，反覆最多次！";
+
+      startMetronome1Hz();
+
+      stageTimerInterval = setInterval(() => {
+        remainingSec--;
+        testTimeDisplay.textContent = formatMMSS(Math.max(0, remainingSec));
+        const pct = ((selectedTestDuration - remainingSec) / selectedTestDuration) * 100;
+        stageProgress.style.width = `${pct}%`;
+
+        if (remainingSec <= 0) {
+          clearInterval(stageTimerInterval);
+          stopMetronome();
+          playBeep(520, 0.35);
+          startTransitionToHeartRate();
+        }
+      }, 1000);
+    }
+
+    function startTransitionToHeartRate() {
+      currentPhase = "TRANSITION";
+      stageTitle.textContent = "階段三：準備測量運動後心率";
+      bodyGuideBox.classList.add("hidden");
+      bodyGuideBox.classList.remove("green");
+      videoWrapper.classList.remove("green-lock");
+      faceGuideOval.classList.remove("hidden");
+      setLamp("off", "請對準臉部框");
+
+      countdownOverlay.classList.remove("hidden");
+      let count = 5;
+      countdownNum.textContent = count;
+      countdownMsg.textContent = "時間到！請坐下將臉部對準螢幕橢圓框";
+
+      stageTimerInterval = setInterval(() => {
+        count--;
+        if (count > 0) {
+          countdownNum.textContent = count;
+          playBeep(740, 0.08);
+        } else {
+          clearInterval(stageTimerInterval);
+          countdownOverlay.classList.add("hidden");
+          startHeartRatePhase();
+        }
+      }, 1000);
+    }
+
+    function startHeartRatePhase() {
+      currentPhase = "HR_MEASURE";
+      stageTitle.textContent = "階段四：運動後面部心率測量（1分鐘）";
+      topRightBadge.textContent = "心率分析中";
+      waveCard.classList.remove("hidden");
+      rawRppgBuffer = [];
+      bpmSamples = [];
+      validHrSeconds = 0;
+      lastComputeTime = 0;
+      hrStatusText.textContent = "波形校準中...";
+      statusText.textContent = "請保持坐姿靜止、自然呼吸，勿說話或晃動頭部";
+    }
+
+    // ==================== 運動後高精準度 rPPG 演算管線 ====================
+    function evaluateFaceAlignment(landmarks) {
+      const leftEye = landmarks[33];
+      const rightEye = landmarks[263];
+      const forehead = landmarks[10];
+      const chin = landmarks[152];
+      const eyeDist = Math.hypot(rightEye.x - leftEye.x, rightEye.y - leftEye.y);
+      const faceH = Math.hypot(chin.x - forehead.x, chin.y - forehead.y);
+      const cx = (forehead.x + chin.x) / 2;
+      const cy = (forehead.y + chin.y) / 2;
+      const distCm = Math.round(9.2 / Math.max(0.05, eyeDist));
+      auxBadge.textContent = `距離: ~${distCm} cm`;
+
+      const centered = Math.abs(cx - 0.5) < 0.13 && Math.abs(cy - 0.48) < 0.14;
+      if (!centered) return { locked: false, msg: "請將臉部移至中央橢圓框內" };
+      if (faceH < 0.38) return { locked: false, msg: `距離約 ${distCm} cm（太遠），請靠近至 30–40 cm` };
+      if (faceH > 0.76) return { locked: false, msg: `距離約 ${distCm} cm（太近），請稍退後至 30–40 cm` };
+      return { locked: true, msg: `臉部鎖定（${distCm} cm），請保持靜止測量心率` };
+    }
+
+    // 分別萃取額頭、左頰、右頰三個 ROI 的獨立 RGB
+    function extractMultiRoiRGB(landmarks, width, height) {
+      const imgData = pCtx.getImageData(0, 0, width, height).data;
+      const rois = [];
+
+      for (const poly of ROI_GROUPS) {
+        let minX = width, maxX = 0, minY = height, maxY = 0;
+        const pts = poly.map(idx => {
+          const x = landmarks[idx].x * width;
+          const y = landmarks[idx].y * height;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+          return { x, y };
+        });
+
+        oCtx.beginPath();
+        pts.forEach((p, i) => i === 0 ? oCtx.moveTo(p.x, p.y) : oCtx.lineTo(p.x, p.y));
+        oCtx.closePath();
+        oCtx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+        oCtx.lineWidth = 1.2;
+        oCtx.stroke();
+
+        minX = Math.max(0, Math.floor(minX));
+        maxX = Math.min(width - 1, Math.ceil(maxX));
+        minY = Math.max(0, Math.floor(minY));
+        maxY = Math.min(height - 1, Math.ceil(maxY));
+
+        let rSum = 0, gSum = 0, bSum = 0, cnt = 0;
+        for (let y = minY; y <= maxY; y += 2) {
+          for (let x = minX; x <= maxX; x += 2) {
+            if (pointInPoly(x, y, pts)) {
+              const off = (y * width + x) * 4;
+              rSum += imgData[off];
+              gSum += imgData[off + 1];
+              bSum += imgData[off + 2];
+              cnt++;
+            }
+          }
+        }
+        rois.push(cnt > 0 ? { r: rSum / cnt, g: gSum / cnt, b: bSum / cnt } : null);
+      }
+      if (!rois[0] && !rois[1] && !rois[2]) return null;
+      return rois;
+    }
+
+    function pointInPoly(x, y, pts) {
+      let inside = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const xi = pts[i].x, yi = pts[i].y;
+        const xj = pts[j].x, yj = pts[j].y;
+        const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi + 1e-9) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+
+    function resampleRoiStream(buffer, roiIdx, fs) {
+      const valid = buffer.filter(item => item.rois[roiIdx] !== null);
+      if (valid.length < 15) return null;
+      const t0 = valid[0].t;
+      const t1 = valid[valid.length - 1].t;
+      const numOut = Math.floor(((t1 - t0) / 1000) * fs);
+      if (numOut < fs * 5) return null;
+
+      const dt = 1000 / fs;
+      const out = [];
+      let idx = 0;
+      for (let i = 0; i < numOut; i++) {
+        const targetT = t0 + i * dt;
+        while (idx < valid.length - 2 && valid[idx + 1].t < targetT) idx++;
+        const a = valid[idx].rois[roiIdx];
+        const b = valid[idx + 1].rois[roiIdx];
+        const alpha = (targetT - valid[idx].t) / (valid[idx + 1].t - valid[idx].t + 1e-9);
+        out.push({
+          r: a.r + alpha * (b.r - a.r),
+          g: a.g + alpha * (b.g - a.g),
+          b: a.b + alpha * (b.b - a.b)
+        });
+      }
+      return out;
+    }
+
+    function computePOS(samples, fs) {
+      const N = samples.length;
+      const winLen = Math.round(fs * 1.4); // 運動後心率較高，縮短標準化視窗至 1.4s 提升瞬時追隨力
+      const H = new Float64Array(N);
+
+      for (let i = 0; i < N; i++) {
+        const start = Math.max(0, i - winLen + 1);
+        const len = i - start + 1;
+        if (len < 5) continue;
+        let mR = 0, mG = 0, mB = 0;
+        for (let k = start; k <= i; k++) {
+          mR += samples[k].r; mG += samples[k].g; mB += samples[k].b;
+        }
+        mR /= len; mG /= len; mB /= len;
+
+        const S1 = new Float64Array(len);
+        const S2 = new Float64Array(len);
+        let s1Sum = 0, s2Sum = 0;
+        for (let k = 0; k < len; k++) {
+          const idx = start + k;
+          const rn = samples[idx].r / (mR + 1e-6) - 1;
+          const gn = samples[idx].g / (mG + 1e-6) - 1;
+          const bn = samples[idx].b / (mB + 1e-6) - 1;
+          S1[k] = gn - bn;
+          S2[k] = gn + bn - 2 * rn;
+          s1Sum += S1[k]; s2Sum += S2[k];
+        }
+        const mean1 = s1Sum / len, mean2 = s2Sum / len;
+        let v1 = 0, v2 = 0;
+        for (let k = 0; k < len; k++) {
+          v1 += (S1[k] - mean1) ** 2;
+          v2 += (S2[k] - mean2) ** 2;
+        }
+        const alpha = v2 > 1e-9 ? Math.sqrt(v1 / len) / Math.sqrt(v2 / len) : 0;
+        for (let k = 0; k < len; k++) {
+          H[start + k] += (S1[k] + alpha * S2[k]) / len;
+        }
+      }
+      return H;
+    }
+
+    function bandpassFilter(sig, fs) {
+      const N = sig.length;
+      const out = new Float64Array(N);
+      // 高通去除 < 0.83 Hz (50 BPM 以下) 基線漂移與喘氣呼吸波
+      const hpWin = Math.round(fs * 0.65);
+      const hp = new Float64Array(N);
+      for (let i = 0; i < N; i++) {
+        let sum = 0, cnt = 0;
+        for (let j = Math.max(0, i - hpWin); j <= Math.min(N - 1, i + hpWin); j++) {
+          sum += sig[j]; cnt++;
+        }
+        hp[i] = sig[i] - sum / cnt;
+      }
+      // 低通抑制 > 3.1 Hz (186 BPM 以上) 高頻雜訊
+      const lpWin = Math.max(1, Math.round(fs * 0.07));
+      for (let i = 0; i < N; i++) {
+        let sum = 0, cnt = 0;
+        for (let j = Math.max(0, i - lpWin); j <= Math.min(N - 1, i + lpWin); j++) {
+          sum += hp[j]; cnt++;
+        }
+        out[i] = sum / cnt;
+      }
+      return out;
+    }
+
+    // 寬頻譜分析 (0.83 Hz ~ 3.1 Hz -> 50 ~ 186 BPM) + 拋物線峰值插值
+    function analyzeSpectrum(sig, fs) {
+      const N = sig.length;
+      const nfft = 1024;
+      const windowed = new Float64Array(nfft);
+      for (let i = 0; i < N; i++) {
+        const w = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (N - 1)));
+        windowed[i] = sig[i] * w;
+      }
+
+      const minBin = Math.floor((0.83 * nfft) / fs);
+      const maxBin = Math.ceil((3.1 * nfft) / fs);
+      const powers = new Float64Array(maxBin + 2);
+      let maxPower = 0, peakBin = minBin, totalPower = 0;
+
+      for (let k = minBin - 1; k <= maxBin + 1; k++) {
+        let re = 0, im = 0;
+        const step = (-2 * Math.PI * k) / nfft;
+        for (let n = 0; n < N; n++) {
+          const ang = step * n;
+          re += windowed[n] * Math.cos(ang);
+          im += windowed[n] * Math.sin(ang);
+        }
+        const p = re * re + im * im;
+        powers[k] = p;
+        if (k >= minBin && k <= maxBin) {
+          totalPower += p;
+          if (p > maxPower) { maxPower = p; peakBin = k; }
+        }
+      }
+
+      // 三點拋物線次像素精修頻率
+      let refinedBin = peakBin;
+      if (peakBin > minBin && peakBin < maxBin) {
+        const pL = Math.log(powers[peakBin - 1] + 1e-12);
+        const pC = Math.log(powers[peakBin] + 1e-12);
+        const pR = Math.log(powers[peakBin + 1] + 1e-12);
+        const denom = 2 * (pL - 2 * pC + pR);
+        if (Math.abs(denom) > 1e-9) {
+          refinedBin += (pL - pR) / denom;
+        }
+      }
+
+      const bpm = ((refinedBin * fs) / nfft) * 60;
+      const snr = totalPower > 0 ? maxPower / totalPower : 0;
+      return { bpm, snr };
+    }
+
+    // 多區域 SNR 加權融合計算最終 BPM
+    function computeFusedHeartRate(buffer, fs) {
+      let weightedBpmSum = 0;
+      let weightTotal = 0;
+      let bestWave = null;
+      let maxSnr = 0;
+
+      for (let r = 0; r < 3; r++) {
+        const uniform = resampleRoiStream(buffer, r, fs);
+        if (!uniform) continue;
+        const pos = computePOS(uniform, fs);
+        const filtered = bandpassFilter(pos, fs);
+        const { bpm, snr } = analyzeSpectrum(filtered, fs);
+
+        if (snr > maxSnr) {
+          maxSnr = snr;
+          bestWave = filtered;
+        }
+        if (snr > 0.07 && bpm >= 50 && bpm <= 185) {
+          const w = snr * snr; // 信噪比平方加權，抑制反光區域干擾
+          weightedBpmSum += bpm * w;
+          weightTotal += w;
+        }
+      }
+
+      if (weightTotal === 0) return { bpm: null, snr: maxSnr, wave: bestWave };
+      return { bpm: weightedBpmSum / weightTotal, snr: maxSnr, wave: bestWave };
+    }
+
+    function drawWaveform(sig) {
+      if (!sig || sig.length < 10) return;
+      const w = waveCanvas.width;
+      const h = waveCanvas.height;
+      wCtx.clearRect(0, 0, w, h);
+      const slice = sig.slice(-150);
+      let min = Infinity, max = -Infinity;
+      for (const v of slice) { if (v < min) min = v; if (v > max) max = v; }
+      const range = max - min || 1;
+
+      wCtx.beginPath();
+      wCtx.strokeStyle = "#f43f5e";
+      wCtx.lineWidth = 2.2;
+      slice.forEach((v, i) => {
+        const x = (i / (slice.length - 1)) * w;
+        const y = h - 8 - ((v - min) / range) * (h - 16);
+        i === 0 ? wCtx.moveTo(x, y) : wCtx.lineTo(x, y);
+      });
+      wCtx.stroke();
+    }
+
+    // ==================== 主影像處理迴圈 ====================
+    function mainLoop() {
+      if (currentPhase === "IDLE" || currentPhase === "DONE") return;
+
+      if (video.readyState >= 2) {
+        const vw = video.videoWidth;
+        const vh = video.videoHeight;
+        if (overlay.width !== vw || overlay.height !== vh) {
+          overlay.width = vw;
+          overlay.height = vh;
+          const scale = 320 / vw;
+          procCanvas.width = 320;
+          procCanvas.height = Math.round(vh * scale);
+        }
+
+        oCtx.clearRect(0, 0, overlay.width, overlay.height);
+        pCtx.drawImage(video, 0, 0, procCanvas.width, procCanvas.height);
+
+        const now = performance.now();
+        const dtSec = lastFrameTs > 0 ? (now - lastFrameTs) / 1000 : 0;
+        lastFrameTs = now;
+
+        // --- A. 椅子坐站相關階段 (Pose) ---
+        if (currentPhase === "POSE_SETUP" || currentPhase === "POSE_COUNTDOWN" || currentPhase === "EXERCISE") {
+          const poseRes = poseLandmarker.detectForVideo(video, now);
+          if (poseRes.landmarks && poseRes.landmarks.length > 0) {
+            const lm = poseRes.landmarks[0];
+            const evalRes = evaluateFullBodySitting(lm);
+            drawPoseSkeleton(lm, overlay.width, overlay.height, evalRes.ok || currentPhase === "EXERCISE");
+
+            if (currentPhase === "POSE_SETUP") {
+              if (evalRes.ok) {
+                setLamp("green", "綠燈就緒・坐姿穩固");
+                videoWrapper.classList.add("green-lock");
+                bodyGuideBox.classList.add("green");
+                statusText.textContent = evalRes.msg;
+                readyHoldFrames++;
+                // 穩定維持綠燈約 0.8 秒後自動開始 3 秒倒數
+                if (readyHoldFrames >= 20) {
+                  startPreTestCountdown();
+                }
+              } else {
+                readyHoldFrames = 0;
+                setLamp("off", "調整全身位置");
+                videoWrapper.classList.remove("green-lock");
+                bodyGuideBox.classList.remove("green");
+                statusText.textContent = evalRes.msg;
+              }
+            } else if (currentPhase === "EXERCISE" && evalRes.kneeAngle !== null) {
+              // 起立-坐下狀態機計數
+              // 坐姿膝角 < 115°，完全站直膝角 > 155°
+              if (squatState === "SITTING" && evalRes.kneeAngle > 155) {
+                squatState = "STANDING";
+                postureStateText.textContent = "狀態: 已站直（請坐回）";
+              } else if (squatState === "STANDING" && evalRes.kneeAngle < 115) {
+                squatState = "SITTING";
+                repCount++;
+                repCountDisplay.textContent = repCount;
+                postureStateText.textContent = `狀態: 完成第 ${repCount} 次`;
+                playBeep(1200, 0.06); // 完成一下給予清脆高音回饋
+              }
+            }
+          } else if (currentPhase === "POSE_SETUP") {
+            readyHoldFrames = 0;
+            setLamp("off", "未偵測到全身");
+            videoWrapper.classList.remove("green-lock");
+            bodyGuideBox.classList.remove("green");
+            statusText.textContent = "請退後至鏡頭前，確保全身都在畫面內";
+          }
+        }
+
+        // --- B. 面部心率測量階段 (Face rPPG) ---
+        if (currentPhase === "HR_MEASURE") {
+          const faceRes = faceLandmarker.detectForVideo(video, now);
+          if (faceRes.faceLandmarks && faceRes.faceLandmarks.length > 0) {
+            const flm = faceRes.faceLandmarks[0];
+            const align = evaluateFaceAlignment(flm);
+
+            if (align.locked) {
+              setLamp("red", "紅燈鎖定・測量心率中");
+              videoWrapper.classList.add("red-lock");
+              faceGuideOval.classList.add("red");
+              statusText.textContent = align.msg;
+
+              const rois = extractMultiRoiRGB(flm, procCanvas.width, procCanvas.height);
+              if (rois) {
+                validHrSeconds += dtSec;
+                rawRppgBuffer.push({ t: now, rois });
+                while (rawRppgBuffer.length > 0 && now - rawRppgBuffer[0].t > (WINDOW_SEC + 0.5) * 1000) {
+                  rawRppgBuffer.shift();
+                }
+
+                const remainHr = Math.max(0, Math.ceil(HR_MEASURE_DURATION - validHrSeconds));
+                hrTimerBadge.textContent = `剩餘 ${remainHr} 秒`;
+                testTimeDisplay.textContent = formatMMSS(remainHr);
+                stageProgress.style.width = `${Math.min(100, (validHrSeconds / HR_MEASURE_DURATION) * 100)}%`;
+
+                if (validHrSeconds >= 5 && now - lastComputeTime > 500) {
+                  lastComputeTime = now;
+                  const { bpm, snr, wave } = computeFusedHeartRate(rawRppgBuffer, TARGET_FS);
+                  if (wave) drawWaveform(wave);
+
+                  if (bpm !== null) {
+                    // 異常值過濾：若與前一次有效中位數相差超過 22 BPM 則先阻尼平滑，避免運動喘氣瞬間雜訊
+                    let filteredBpm = bpm;
+                    if (bpmSamples.length >= 3) {
+                      const recentSlice = bpmSamples.slice(-5).map(s => s.bpm).sort((a, b) => a - b);
+                      const med = recentSlice[Math.floor(recentSlice.length / 2)];
+                      if (Math.abs(bpm - med) > 22) {
+                        filteredBpm = med + Math.sign(bpm - med) * 6;
+                      }
+                    }
+
+                    bpmSamples.push({
+                      sec: Math.round(validHrSeconds),
+                      bpm: Math.round(filteredBpm),
+                      snr: snr.toFixed(3)
+                    });
+
+                    // 取最近 5 筆中位數顯示於螢幕
+                    const dispSlice = bpmSamples.slice(-5).map(s => s.bpm).sort((a, b) => a - b);
+                    const showBpm = dispSlice[Math.floor(dispSlice.length / 2)];
+                    bpmDisplay.textContent = showBpm;
+                    hrStatusText.textContent = snr > 0.14 ? "訊號精準 ✓" : "訊號穩定中";
+                  }
+                }
+
+                if (validHrSeconds >= HR_MEASURE_DURATION) {
+                  finishAllAndShowReport();
+                  return;
+                }
+              }
+            } else {
+              setLamp("off", "請對準橢圓框");
+              videoWrapper.classList.remove("red-lock");
+              faceGuideOval.classList.remove("red");
+              statusText.textContent = align.msg;
+            }
+          } else {
+            setLamp("off", "未偵測到臉部");
+            videoWrapper.classList.remove("red-lock");
+            faceGuideOval.classList.remove("red");
+            statusText.textContent = "請坐下並將臉部對準螢幕中央橢圓框";
+          }
+        }
+      }
+
+      rafId = requestAnimationFrame(mainLoop);
+    }
+
+    // ==================== 完成測驗與匯出報告 ====================
+    function finishAllAndShowReport() {
+      currentPhase = "DONE";
+      clearAllTimers();
+      stopCameraStream();
+      playBeep(1046, 0.25);
+
+      activeScreen.classList.add("hidden");
+      resultScreen.classList.remove("hidden");
+
+      document.getElementById("resDuration").textContent = selectedTestDuration === 30 ? "30 秒" : "2 分鐘 (120 秒)";
+      document.getElementById("resReps").textContent = `${repCount} 次`;
+
+      if (bpmSamples.length > 0) {
+        // 取中後段穩定樣本計算平均心率，避免前幾秒校準期拉低運動後真實心率
+        const stableSamples = bpmSamples.length > 6 ? bpmSamples.slice(3) : bpmSamples;
+        const avgBpm = Math.round(stableSamples.reduce((a, b) => a + b.bpm, 0) / stableSamples.length);
+        const peakBpm = Math.max(...bpmSamples.map(s => s.bpm));
+        const endBpm = bpmSamples[bpmSamples.length - 1].bpm;
+        const dropBpm = Math.max(0, peakBpm - endBpm);
+
+        document.getElementById("resAvgBpm").textContent = `${avgBpm} BPM`;
+        document.getElementById("resPeakBpm").textContent = `最高: ${peakBpm} BPM`;
+        document.getElementById("resRecoveryNote").textContent =
+          `1 分鐘測量期間心率從最高 ${peakBpm} BPM 恢復至 ${endBpm} BPM（1 分鐘心率恢復下降 ${dropBpm} BPM）。`;
+      } else {
+        document.getElementById("resAvgBpm").textContent = "訊號不足";
+        document.getElementById("resPeakBpm").textContent = "";
+        document.getElementById("resRecoveryNote").textContent = "心率測量期間臉部光線不足或晃動較大，建議在明亮處重測。";
+      }
+    }
+
+    downloadCsvBtn.addEventListener("click", () => {
+      const durText = selectedTestDuration === 30 ? "30s" : "120s";
+      let csv = "TestDuration,SitToStand_Reps,Second,PostExercise_HR_BPM,SNR\n";
+      if (bpmSamples.length === 0) {
+        csv += `${durText},${repCount},0,NA,NA\n`;
+      } else {
+        bpmSamples.forEach(s => {
+          csv += `${durText},${repCount},${s.sec},${s.bpm},${s.snr}\n`;
+        });
+      }
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ChairStand_HR_${durText}_${new Date().toISOString().slice(0,16).replace(/:/g,"-")}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // ==================== 輔助函式與按鈕控制 ====================
+    function setLamp(color, label) {
+      lampDot.classList.remove("green", "red");
+      if (color === "green") lampDot.classList.add("green");
+      if (color === "red") lampDot.classList.add("red");
+      lampText.textContent = label;
+    }
+
+    function formatMMSS(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
+    function clearAllTimers() {
+      stopMetronome();
+      if (stageTimerInterval) {
+        clearInterval(stageTimerInterval);
+        stageTimerInterval = null;
+      }
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    }
+
+    function stopCameraStream() {
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+      }
+      video.srcObject = null;
+    }
+
+    resetBtn.addEventListener("click", () => {
+      startSession();
+    });
+
+    abortBtn.addEventListener("click", () => {
+      currentPhase = "IDLE";
+      clearAllTimers();
+      stopCameraStream();
+      activeScreen.classList.add("hidden");
+      welcomeScreen.classList.remove("hidden");
+    });
+
+    backHomeBtn.addEventListener("click", () => {
+      resultScreen.classList.add("hidden");
+      welcomeScreen.classList.remove("hidden");
+    });
+  </script>
+</body>
+</html>
